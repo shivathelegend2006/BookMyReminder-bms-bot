@@ -2,6 +2,8 @@ import logging
 
 from curl_cffi.requests import Session
 
+from parser import parse_sibling_events
+
 logger = logging.getLogger(__name__)
 
 BMS_BASE_URL = "https://in.bookmyshow.com"
@@ -24,6 +26,11 @@ def create_session() -> Session:
 def build_booking_url(city: str, slug: str, event_code: str, date: str) -> str:
     """Build the BookMyShow showtimes URL for a movie, city, and YYYYMMDD date."""
     return f"{BMS_BASE_URL}/movies/{city}/{slug}/buytickets/{event_code}/{date}"
+
+
+def build_movie_info_url(city: str, slug: str, event_code: str) -> str:
+    """Build the BookMyShow movie info URL for sibling format discovery."""
+    return f"{BMS_BASE_URL}/movies/{city}/{slug}/{event_code}"
 
 
 def _is_cloudflare_block(html: str) -> bool:
@@ -55,3 +62,26 @@ def fetch_showtimes_html(
         return None
 
     return html
+
+
+def fetch_sibling_events(
+    session: Session,
+    city: str,
+    slug: str,
+    event_code: str,
+) -> list[dict[str, str]]:
+    """Discover all sibling language/format event codes for a movie, falling back gracefully."""
+    fallback = [{"event_code": event_code, "language": "", "format": ""}]
+    info_url = build_movie_info_url(city, slug, event_code)
+    html = fetch_showtimes_html(session, info_url)
+    if not html:
+        return fallback
+
+    siblings = parse_sibling_events(html)
+    if not siblings:
+        return fallback
+
+    if not any(item.get("event_code") == event_code for item in siblings):
+        siblings.insert(0, fallback[0])
+
+    return siblings

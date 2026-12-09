@@ -149,6 +149,74 @@ def parse_open_venues(
     return venues
 
 
+def parse_sibling_events(html: str) -> list[dict[str, str]]:
+    """Extract sibling language/format event codes from a BookMyShow movie info page."""
+    state = extract_initial_state(html)
+    if not state:
+        return []
+
+    synopsis_api = state.get("synopsisMoviesApi")
+    if not isinstance(synopsis_api, dict):
+        return []
+
+    queries = synopsis_api.get("queries")
+    if not isinstance(queries, dict):
+        return []
+
+    events: list[dict[str, str]] = []
+    seen_codes: set[str] = set()
+
+    for query in queries.values():
+        if not isinstance(query, dict):
+            continue
+        data = query.get("data")
+        if not isinstance(data, dict):
+            continue
+        banner = data.get("bannerWidget")
+        if not isinstance(banner, dict):
+            continue
+        page_cta = banner.get("pageCta")
+        if not isinstance(page_cta, list):
+            continue
+
+        for cta in page_cta:
+            if not isinstance(cta, dict):
+                continue
+            meta = cta.get("meta")
+            if not isinstance(meta, dict):
+                continue
+            options = meta.get("options")
+            if not isinstance(options, list):
+                continue
+
+            for option in options:
+                if not isinstance(option, dict):
+                    continue
+                lang_fallback = str(option.get("language") or "").strip()
+                formats = option.get("formats")
+                if not isinstance(formats, list):
+                    continue
+
+                for fmt in formats:
+                    if not isinstance(fmt, dict):
+                        continue
+                    code = str(fmt.get("eventCode") or "").strip().upper()
+                    if not re.match(r"^ET\d+$", code) or code in seen_codes:
+                        continue
+                    seen_codes.add(code)
+                    language = str(fmt.get("language") or lang_fallback).strip()
+                    dimension = str(fmt.get("dimension") or "").strip()
+                    events.append(
+                        {
+                            "event_code": code,
+                            "language": language,
+                            "format": dimension,
+                        }
+                    )
+
+    return events
+
+
 def match_theaters(
     venues: list[dict[str, str]],
     target_theaters: list[str],

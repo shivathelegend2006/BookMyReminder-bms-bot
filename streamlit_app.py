@@ -7,85 +7,87 @@ from catalog import fetch_chennai_movies, parse_bms_movie_url
 from fetcher import build_booking_url
 from github_sync import is_github_mode, load_config_and_sha, load_state, save_config
 
-st.set_page_config(page_title="BookMyReminder", page_icon="🎟️", layout="centered")
-
 try:
     IST = ZoneInfo("Asia/Kolkata")
 except ZoneInfoNotFoundError:
     IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 
-CHENNAI_THEATERS = [
-    "Palazzo",
-    "Sathyam",
-    "VR Chennai",
-    "Luxe Phoenix",
-    "Rohini",
-    "AGS T. Nagar",
-    "AGS Maduravoyal",
-    "AGS OMR",
-    "AGS Villivakkam",
-    "INOX Marina Mall",
-    "INOX Citi Centre",
-    "INOX National",
-    "Mayajaal",
-    "Escape",
-]
+# Friendly UI label -> reliable substring keyword matching BookMyShow Chennai venue names
+THEATER_PRESETS: dict[str, str] = {
+    "Palazzo": "Palazzo",
+    "Sathyam": "Sathyam",
+    "VR Chennai": "VR Chennai",
+    "Luxe Phoenix": "Phoenix",
+    "Rohini": "Rohini",
+    "AGS T. Nagar": "T. Nagar",
+    "AGS Maduravoyal": "Maduravoyal",
+    "AGS OMR": "Navlur",
+    "AGS Villivakkam": "Villivakkam",
+    "INOX Marina Mall": "Marina Mall",
+    "INOX Citi Centre": "Citi Centre",
+    "INOX National": "Arcot Road",
+    "Mayajaal": "Mayajaal",
+    "Escape": "Escape",
+}
 
-st.markdown(
-    """
-    <style>
-    .bms-header {
-        background: linear-gradient(135deg, #FFFFFF 0%, #FFF0F3 100%);
-        border: 1px solid #FFD6DF;
-        border-left: 5px solid #F84464;
-        border-radius: 12px;
-        padding: 1rem 1.25rem;
-        margin-bottom: 1rem;
-    }
-    .bms-header h1 {
-        margin: 0;
-        font-size: 1.65rem;
-        color: #1F2533;
-    }
-    .bms-header p {
-        margin: 0.25rem 0 0 0;
-        color: #5C6475;
-        font-size: 0.92rem;
-    }
-    .bms-card {
-        background-color: #FFFFFF;
-        border: 1px solid #ECEEF2;
-        border-radius: 12px;
-        padding: 0.9rem 1rem;
-        margin-bottom: 0.65rem;
-        box-shadow: 0 1px 3px rgba(31, 37, 51, 0.04);
-    }
-    .bms-badge {
-        display: inline-block;
-        padding: 0.15rem 0.55rem;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 600;
-    }
-    .badge-watching {
-        background-color: #FFF0F3;
-        color: #D92344;
-        border: 1px solid #FFC2CE;
-    }
-    .badge-notified {
-        background-color: #E8F8F0;
-        color: #16794F;
-        border: 1px solid #B6E7CE;
-    }
-    .badge-expired {
-        background-color: #F2F4F7;
-        color: #667085;
-        border: 1px solid #D0D5DD;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+
+def _apply_page_config_and_styles() -> None:
+    st.set_page_config(page_title="BookMyReminder", page_icon="🎟️", layout="centered")
+    st.markdown(
+        """
+        <style>
+        .bms-header {
+            background: linear-gradient(135deg, #FFFFFF 0%, #FFF0F3 100%);
+            border: 1px solid #FFD6DF;
+            border-left: 5px solid #F84464;
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1rem;
+        }
+        .bms-header h1 {
+            margin: 0;
+            font-size: 1.65rem;
+            color: #1F2533;
+        }
+        .bms-header p {
+            margin: 0.25rem 0 0 0;
+            color: #5C6475;
+            font-size: 0.92rem;
+        }
+        .bms-card {
+            background-color: #FFFFFF;
+            border: 1px solid #ECEEF2;
+            border-radius: 12px;
+            padding: 0.9rem 1rem;
+            margin-bottom: 0.65rem;
+            box-shadow: 0 1px 3px rgba(31, 37, 51, 0.04);
+        }
+        .bms-badge {
+            display: inline-block;
+            padding: 0.15rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .badge-watching {
+            background-color: #FFF0F3;
+            color: #D92344;
+            border: 1px solid #FFC2CE;
+        }
+        .badge-notified {
+            background-color: #E8F8F0;
+            color: #16794F;
+            border: 1px solid #B6E7CE;
+        }
+        .badge-expired {
+            background-color: #F2F4F7;
+            color: #667085;
+            border: 1px solid #D0D5DD;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _get_app_password() -> str | None:
@@ -137,9 +139,14 @@ def _format_display_date(date_str: str) -> str:
 
 def _watch_status(watch: dict, notified_keys: set[str], today_ist_str: str) -> str:
     event_code = watch.get("event_code", "")
+    slug = watch.get("slug", "")
     date_str = str(watch.get("date", ""))
-    prefix = f"{event_code}|{date_str}|"
-    if any(key.startswith(prefix) for key in notified_keys):
+    event_prefix = f"{event_code}|{date_str}|"
+    slug_prefix = f"{slug}|{date_str}|"
+    if any(
+        key.startswith(event_prefix) or (slug and key.startswith(slug_prefix))
+        for key in notified_keys
+    ):
         return "Notified"
     if date_str < today_ist_str:
         return "Expired"
@@ -159,6 +166,8 @@ def _merge_theaters(existing: list[str], incoming: list[str]) -> list[str]:
 
 
 def main() -> None:
+    _apply_page_config_and_styles()
+
     if not _check_password_gate():
         return
 
@@ -182,7 +191,7 @@ def main() -> None:
     today_ist = datetime.now(IST).date()
     today_ist_str = today_ist.strftime("%Y%m%d")
 
-    # --- Section 1: Add a Watch ---
+    # --- Section 1: Add a Watch (reactive widgets without st.form) ---
     st.subheader("Add a Watch")
 
     col_mode, col_refresh = st.columns([3, 1])
@@ -192,6 +201,7 @@ def main() -> None:
             options=["Pick from Chennai Now Showing", "Paste BookMyShow Movie URL"],
             horizontal=True,
             label_visibility="collapsed",
+            key="watch_source_mode",
         )
     with col_refresh:
         if source_mode == "Pick from Chennai Now Showing":
@@ -199,74 +209,89 @@ def main() -> None:
                 get_cached_chennai_movies.clear()
                 st.rerun()
 
-    catalog_movies: list[dict[str, str]] = []
+    selected_movie: dict[str, str] | None = None
+    movie_url_input = ""
+
     if source_mode == "Pick from Chennai Now Showing":
         catalog_movies = get_cached_chennai_movies()
-
-    with st.form("add_watch_form", clear_on_submit=False):
-        selected_movie: dict[str, str] | None = None
-        movie_url_input = ""
-
-        if source_mode == "Pick from Chennai Now Showing":
-            if catalog_movies:
-                labels = [
-                    f"{m['movie_name']} ({m['event_code']})" for m in catalog_movies
-                ]
-                chosen_idx = st.selectbox(
-                    "Select Movie",
-                    options=range(len(catalog_movies)),
-                    format_func=lambda i: labels[i],
-                )
-                selected_movie = catalog_movies[chosen_idx]
-            else:
-                st.warning(
-                    "Could not load Chennai Now Showing list. Switch to 'Paste BookMyShow Movie URL' or try Refresh."
-                )
-        else:
-            movie_url_input = st.text_input(
-                "BookMyShow Movie URL",
-                placeholder="https://in.bookmyshow.com/movies/chennai/train/ET00522201",
+        if catalog_movies:
+            labels = [f"{m['movie_name']} ({m['event_code']})" for m in catalog_movies]
+            chosen_idx = st.selectbox(
+                "Select Movie",
+                options=range(len(catalog_movies)),
+                format_func=lambda i: labels[i],
+                key="watch_movie_select",
             )
-
-        selected_date = st.date_input(
-            "Target Show Date (IST)",
-            value=today_ist,
-            min_value=today_ist,
+            selected_movie = catalog_movies[chosen_idx]
+        else:
+            st.warning(
+                "Could not load Chennai Now Showing list. Switch to 'Paste BookMyShow Movie URL' or try Refresh."
+            )
+    else:
+        movie_url_input = st.text_input(
+            "BookMyShow Movie URL",
+            placeholder="https://in.bookmyshow.com/movies/chennai/train/ET00522201",
+            key="watch_movie_url",
         )
 
-        selected_theaters = st.multiselect(
-            "Preferred Chennai Theaters",
-            options=CHENNAI_THEATERS,
-            default=["Palazzo", "Sathyam"],
-        )
-        custom_theaters_raw = st.text_input(
-            "Custom Theater Keywords (optional, comma-separated)",
-            placeholder="e.g. Vettri, Kamala, Kasi",
-        )
-        any_theater = st.checkbox("Any Theater (alert for all Chennai venues)", value=False)
+    selected_date = st.date_input(
+        "Target Show Date (IST)",
+        value=today_ist,
+        min_value=today_ist,
+        key="watch_target_date",
+    )
 
-        submitted = st.form_submit_button("➕ Add Watch", type="primary", use_container_width=True)
+    any_format = st.checkbox(
+        "Any Language / Format",
+        value=True,
+        key="watch_any_format",
+    )
+    any_theater = st.checkbox(
+        "Any Theater (alert for all Chennai venues)",
+        value=False,
+        key="watch_any_theater",
+    )
+    selected_theater_labels = st.multiselect(
+        "Preferred Chennai Theaters",
+        options=list(THEATER_PRESETS.keys()),
+        default=["Palazzo", "Sathyam"],
+        disabled=any_theater,
+        key="watch_selected_theaters",
+    )
+    custom_theaters_raw = st.text_input(
+        "Custom Theater Keywords (optional, comma-separated)",
+        placeholder="e.g. Vettri, Kamala, Kasi",
+        disabled=any_theater,
+        key="watch_custom_theaters",
+    )
 
-        if submitted:
-            if source_mode == "Paste BookMyShow Movie URL":
-                selected_movie = parse_bms_movie_url(movie_url_input)
-                if not selected_movie:
-                    st.error("Invalid BookMyShow movie URL. Expected a URL containing /movies/.../ET00...")
-                    selected_movie = None
+    if st.button("Add Watch", type="primary", use_container_width=True):
+        if source_mode == "Paste BookMyShow Movie URL":
+            selected_movie = parse_bms_movie_url(movie_url_input)
+            if not selected_movie:
+                st.error(
+                    "Invalid BookMyShow movie URL. Expected a URL containing /movies/.../ET00..."
+                )
+                selected_movie = None
 
-            if selected_movie:
-                target_date_str = selected_date.strftime("%Y%m%d")
-                if any_theater:
-                    theaters_list: list[str] = []
-                else:
-                    custom_list = [
-                        kw.strip() for kw in custom_theaters_raw.split(",") if kw.strip()
-                    ]
-                    theaters_list = _merge_theaters(selected_theaters, custom_list)
-                    if not theaters_list:
-                        st.warning("Select at least one theater or check 'Any Theater'.")
-                        st.stop()
+        if selected_movie:
+            target_date_str = selected_date.strftime("%Y%m%d")
+            if any_theater:
+                theaters_list: list[str] = []
+            else:
+                preset_keywords = [
+                    THEATER_PRESETS[label]
+                    for label in selected_theater_labels
+                    if label in THEATER_PRESETS
+                ]
+                custom_list = [
+                    kw.strip() for kw in custom_theaters_raw.split(",") if kw.strip()
+                ]
+                theaters_list = _merge_theaters(preset_keywords, custom_list)
 
+            if not any_theater and not theaters_list:
+                st.warning("Select at least one theater or check 'Any Theater'.")
+            else:
                 existing_idx = next(
                     (
                         i
@@ -281,7 +306,10 @@ def main() -> None:
                     watches[existing_idx]["theaters"] = _merge_theaters(
                         watches[existing_idx].get("theaters", []), theaters_list
                     )
-                    action_msg = f"Updated theaters for {selected_movie['movie_name']} ({target_date_str})."
+                    watches[existing_idx]["any_format"] = any_format
+                    action_msg = (
+                        f"Updated theaters for {selected_movie['movie_name']} ({target_date_str})."
+                    )
                 else:
                     watches.append(
                         {
@@ -290,9 +318,12 @@ def main() -> None:
                             "event_code": selected_movie["event_code"],
                             "date": target_date_str,
                             "theaters": theaters_list,
+                            "any_format": any_format,
                         }
                     )
-                    action_msg = f"Added watch for {selected_movie['movie_name']} ({target_date_str})."
+                    action_msg = (
+                        f"Added watch for {selected_movie['movie_name']} ({target_date_str})."
+                    )
 
                 config["watches"] = watches
                 try:
@@ -331,6 +362,7 @@ def main() -> None:
         date_str = str(watch.get("date", ""))
         theaters = watch.get("theaters", [])
         theater_label = ", ".join(theaters) if theaters else "Any Theater"
+        format_label = "Any Language/Format" if watch.get("any_format", False) else "Exact Format Only"
         status = _watch_status(watch, notified_keys, today_ist_str)
         badge_cls = {
             "Watching": "badge-watching",
@@ -343,11 +375,11 @@ def main() -> None:
             st.markdown(
                 f'<div class="bms-card">'
                 f'<div style="display:flex;justify-content:space-between;align-items:center;">'
-                f'<strong>{movie_name}</strong>'
+                f"<strong>{movie_name}</strong>"
                 f'<span class="bms-badge {badge_cls}">{status}</span>'
                 f"</div>"
                 f'<div style="color:#5C6475;font-size:0.88rem;margin-top:0.25rem;">'
-                f'📅 {_format_display_date(date_str)} &nbsp;•&nbsp; 🎬 {event_code}<br/>'
+                f"📅 {_format_display_date(date_str)} &nbsp;•&nbsp; 🎬 {event_code} &nbsp;•&nbsp; 🌐 {format_label}<br/>"
                 f"🏛️ {theater_label}"
                 f"</div>"
                 f"</div>",
@@ -357,7 +389,11 @@ def main() -> None:
             with c_link:
                 st.link_button("Open BookMyShow ↗", booking_url, use_container_width=True)
             with c_del:
-                if st.button("🗑️ Delete", key=f"del_{idx}_{event_code}_{date_str}", use_container_width=True):
+                if st.button(
+                    "🗑️ Delete",
+                    key=f"del_{idx}_{event_code}_{date_str}",
+                    use_container_width=True,
+                ):
                     config["watches"] = [w for i, w in enumerate(watches) if i != idx]
                     try:
                         save_config(config, sha=config_sha)

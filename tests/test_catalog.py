@@ -41,6 +41,18 @@ def test_parse_bms_buytickets_url_without_city_and_lowercase_et() -> None:
     }
 
 
+def test_parse_bms_buytickets_url_with_query_params() -> None:
+    result = parse_bms_movie_url(
+        "https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/ET00526306/20261217"
+        "?etCodes=ET00526306&language=english&refEventCode=ET00526306"
+    )
+    assert result == {
+        "movie_name": "Avengers Doomsday",
+        "slug": "avengers-doomsday",
+        "event_code": "ET00526306",
+    }
+
+
 def test_parse_bms_invalid_urls_return_none() -> None:
     for bad_url in [
         "",

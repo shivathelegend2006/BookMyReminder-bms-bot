@@ -56,3 +56,72 @@ def test_empty_or_broken_html_returns_empty_without_crashing() -> None:
     ]:
         assert extract_initial_state(bad_html) is None
         assert parse_open_venues(bad_html, event_code="ET00522201", target_date="20261209") == []
+
+
+def test_streamlit_preset_keywords_match_real_chennai_venues() -> None:
+    from streamlit_app import THEATER_PRESETS
+
+    html = OPEN_HTML_PATH.read_text(encoding="utf-8")
+    venues = parse_open_venues(html, event_code="ET00522201", target_date="20261209")
+
+    for label, keyword in THEATER_PRESETS.items():
+        matched = match_theaters(venues, [keyword])
+        assert len(matched) >= 1, f"Preset '{label}' (keyword='{keyword}') matched no venues"
+
+
+def test_parse_sibling_events_extracts_formats_and_skips_wildcard() -> None:
+    import json
+    from parser import parse_sibling_events
+
+    payload = {
+        "synopsisMoviesApi": {
+            "queries": {
+                "fetchSynopsisInitDynamic-test": {
+                    "data": {
+                        "bannerWidget": {
+                            "pageCta": [
+                                {
+                                    "meta": {
+                                        "options": [
+                                            {
+                                                "language": "English",
+                                                "formats": [
+                                                    {
+                                                        "dimension": "2D",
+                                                        "eventCode": "ET00439706",
+                                                        "language": "English",
+                                                    },
+                                                    {
+                                                        "dimension": "Select all",
+                                                        "eventCode": "*",
+                                                        "language": "English",
+                                                    },
+                                                ],
+                                            },
+                                            {
+                                                "language": "Tamil",
+                                                "formats": [
+                                                    {
+                                                        "dimension": "3D",
+                                                        "eventCode": "ET00526291",
+                                                        "language": "Tamil",
+                                                    }
+                                                ],
+                                            },
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    }
+    html = f"<script>window.__INITIAL_STATE__ = {json.dumps(payload)};</script>"
+    events = parse_sibling_events(html)
+
+    assert events == [
+        {"event_code": "ET00439706", "language": "English", "format": "2D"},
+        {"event_code": "ET00526291", "language": "Tamil", "format": "3D"},
+    ]
