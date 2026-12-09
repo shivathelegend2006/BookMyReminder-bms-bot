@@ -1,0 +1,26 @@
+{
+  "city": "chennai",
+  "city_code": "CHEN",
+  "watches": [
+    {
+      "movie_name": "Train",
+      "slug": "train",
+      "event_code": "ET00522201",
+      "date": "20261209",
+      "theaters": [
+        "Palazzo",
+        "Sathyam"
+      ]
+    },
+    {
+      "movie_name": "Train",
+      "slug": "train",
+      "event_code": "ET00522201",
+      "date": "20261230",
+      "theaters": [
+        "Palazzo",
+        "Sathyam"
+      ]
+    }
+  ]
+}
