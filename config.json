@@ -3,16 +3,6 @@
   "city_code": "CHEN",
   "watches": [
     {
-      "movie_name": "Train",
-      "slug": "train",
-      "event_code": "ET00522201",
-      "date": "20261230",
-      "theaters": [
-        "Palazzo",
-        "Sathyam"
-      ]
-    },
-    {
       "movie_name": "Avengers Doomsday",
       "slug": "avengers-doomsday",
       "event_code": "ET00526306",
