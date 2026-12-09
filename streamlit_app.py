@@ -153,16 +153,23 @@ def _watch_status(watch: dict, notified_keys: set[str], today_ist_str: str) -> s
     return "Watching"
 
 
+def _combine_keywords(first: list[str], second: list[str]) -> list[str]:
+    """Combine two theater keyword lists while preserving order and case-insensitive uniqueness."""
+    combined: list[str] = []
+    seen: set[str] = set()
+    for item in [*first, *second]:
+        cleaned = item.strip()
+        if cleaned and cleaned.lower() not in seen:
+            combined.append(cleaned)
+            seen.add(cleaned.lower())
+    return combined
+
+
 def _merge_theaters(existing: list[str], incoming: list[str]) -> list[str]:
+    """Merge theaters for two watches where an empty list means Any Theater (wildcard)."""
     if not existing or not incoming:
         return []
-    merged = list(existing)
-    seen = {t.lower() for t in merged}
-    for t in incoming:
-        if t.lower() not in seen:
-            merged.append(t)
-            seen.add(t.lower())
-    return merged
+    return _combine_keywords(existing, incoming)
 
 
 def main() -> None:
@@ -287,7 +294,7 @@ def main() -> None:
                 custom_list = [
                     kw.strip() for kw in custom_theaters_raw.split(",") if kw.strip()
                 ]
-                theaters_list = _merge_theaters(preset_keywords, custom_list)
+                theaters_list = _combine_keywords(preset_keywords, custom_list)
 
             if not any_theater and not theaters_list:
                 st.warning("Select at least one theater or check 'Any Theater'.")
