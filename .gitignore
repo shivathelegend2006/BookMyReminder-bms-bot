@@ -1,5 +1,7 @@
 .venv/
 .env
+.streamlit/secrets.toml
 __pycache__/
 .pytest_cache/
+GEMINI.md
 probe_*.html
