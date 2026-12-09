@@ -1,5 +1,14 @@
 {
   "city": "chennai",
   "city_code": "CHEN",
-  "watches": []
+  "watches": [
+    {
+      "movie_name": "Avengers Doomsday 3dtamil",
+      "slug": "avengers-doomsday-3dtamil",
+      "event_code": "ET00526291",
+      "date": "20261221",
+      "theaters": [],
+      "any_format": true
+    }
+  ]
 }
